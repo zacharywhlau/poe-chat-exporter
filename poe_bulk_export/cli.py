@@ -21,7 +21,7 @@ from poe_bulk_export.client import (
     open_client,
 )
 from poe_bulk_export.extract import ChatInfo
-from poe_bulk_export.json_export import write_json
+from poe_bulk_export.json_export import write_json, write_jsonl
 from poe_bulk_export.manifest import ExportIndex
 from poe_bulk_export.markdown import write_markdown
 from poe_bulk_export.models import Chat
@@ -37,12 +37,14 @@ app = typer.Typer(
 class ExportFormat(str, Enum):
     markdown = "markdown"
     json = "json"
+    jsonl = "jsonl"
     both = "both"
 
 
 class MarkdownStyle(str, Enum):
     archive = "archive"
     export_chat = "export-chat"
+    obsidian = "obsidian"
 
 
 _CODE_IN_URL = re.compile(r"poe\.com/(?:chat|c|s)/([A-Za-z0-9_-]+)")
@@ -176,6 +178,8 @@ def _export_one(
         paths.append(write_markdown(chat, output, style=style.value, exported_at=exported_at))
     if fmt in (ExportFormat.json, ExportFormat.both):
         paths.append(write_json(chat, output, exported_at=exported_at))
+    if fmt == ExportFormat.jsonl:
+        paths.append(write_jsonl(chat, output, exported_at=exported_at))
     return result, paths
 
 

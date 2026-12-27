@@ -76,6 +76,10 @@ poe-bulk-export export --style export-chat -o poe_exports -c https://poe.com/cha
 
 # Also write JSON, drop Thinking blocks, and/or save images locally
 poe-bulk-export export --style export-chat -o poe_exports -f both --strip-thinking --download-attachments
+
+# Cross-tool Obsidian frontmatter (`note_type: "ai-chat"`) or NormalizedChat v1 JSONL (see SCHEMA.md)
+poe-bulk-export export --style obsidian -o poe_obsidian
+poe-bulk-export export -f jsonl -o poe_jsonl
 ```
 
 ### Mac helpers (double-click)
