@@ -29,7 +29,7 @@ from poe_bulk_export.models import Chat, Message
 from poe_bulk_export.util import epoch_us_to_iso_z, now_iso_z, yaml_escape
 from poe_bulk_export.writer import chat_output_path, write_text_file
 
-STYLES = ("archive", "export-chat")
+STYLES = ("archive", "export-chat", "obsidian")
 TURN_SEPARATOR = "\n\n---\n\n"
 CHAT_BREAK = "*— Context cleared —*"
 
@@ -130,11 +130,88 @@ def render_archive(chat: Chat, *, exported_at: str | None = None) -> str:
     return f"{front_matter(chat, exported_at=exported_at)}\n{render_transcript(chat, annotate=True)}\n"
 
 
+def obsidian_front_matter(
+    chat: Chat,
+    *,
+    exported_at: str | None = None,
+    para_bucket: str = "00_Inbox",
+) -> str:
+    times = [m.creation_time_us for m in chat.messages if m.creation_time_us is not None]
+    synced = exported_at or now_iso_z()
+    source_id = chat.chat_code or (str(chat.chat_id) if chat.chat_id is not None else "")
+    chat_uid = f"poe:{source_id}" if source_id else "poe:unknown"
+    has_code = any("```" in (m.text or "") for m in chat.messages)
+    fields: list[tuple[str, object]] = [
+        ("schema_version", 1),
+        ("note_type", "ai-chat"),
+        ("chat_uid", chat_uid),
+        ("platform", "poe"),
+        ("source_id", source_id),
+        ("capture_method", "cli-export"),
+        ("title", chat.title or "Untitled"),
+        ("url", chat.url),
+        ("primary_model", chat.bot or "unknown"),
+        ("para_bucket", para_bucket),
+        ("folder", para_bucket),
+        ("domain", ""),
+        ("quality_tier", "archive_searchable"),
+        ("quality_score", 50),
+        ("is_throwaway", False),
+        ("cleanup_status", "none"),
+        ("pinned", False),
+        ("turn_count", len(chat.messages)),
+        ("has_code", has_code),
+    ]
+    lines = ["---", *(f"{key}: {_yaml_value(value)}" for key, value in fields), "tags: []"]
+    trailing: list[tuple[str, object]] = [
+        ("created_at", epoch_us_to_iso_z(min(times)) if times else ""),
+        ("updated_at", epoch_us_to_iso_z(max(times)) if times else ""),
+        ("synced_at", synced),
+        ("summary", ""),
+        ("chat_id", chat.chat_id),
+        ("complete", chat.complete),
+        ("exporter", f"poe-bulk-export {__version__}"),
+    ]
+    lines.extend(f"{key}: {_yaml_value(value)}" for key, value in trailing)
+    lines.append("---")
+    return "\n".join(lines) + "\n"
+
+
+def render_obsidian(
+    chat: Chat,
+    *,
+    exported_at: str | None = None,
+    para_bucket: str = "00_Inbox",
+) -> str:
+    body: list[str] = [f"# {chat.title or 'Untitled'}", ""]
+    if chat.url:
+        body.extend([f"[Open in Poe]({chat.url})", ""])
+
+    turn_num = 0
+    for message in chat.messages:
+        if message.author == "chat_break":
+            body.extend([CHAT_BREAK, ""])
+            continue
+        text = render_message_body(message)
+        if message.author == "human":
+            turn_num += 1
+            body.extend([f"## Turn {turn_num} — User", "", text or "_(empty prompt)_", ""])
+        else:
+            if turn_num == 0:
+                turn_num = 1
+            body.extend([f"### {speaker_label(message, chat)}", "", text or "_(empty response)_", ""])
+
+    rendered_body = "\n".join(body).strip()
+    return f"{obsidian_front_matter(chat, exported_at=exported_at, para_bucket=para_bucket)}\n{rendered_body}\n"
+
+
 def render_markdown(chat: Chat, style: str = "archive", *, exported_at: str | None = None) -> str:
     if style == "export-chat":
         return render_export_chat(chat)
     if style == "archive":
         return render_archive(chat, exported_at=exported_at)
+    if style == "obsidian":
+        return render_obsidian(chat, exported_at=exported_at)
     raise ValueError(f"Unknown style {style!r}; expected one of {', '.join(STYLES)}")
 
 
